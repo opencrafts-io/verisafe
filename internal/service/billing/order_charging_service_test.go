@@ -115,7 +115,8 @@ func (b *chargingEventBus) Publish(
 }
 
 func (*chargingEventBus) Subscribe(string, func([]byte)) error { return nil }
-func (*chargingEventBus) Close()                               {}
+
+func (*chargingEventBus) Close() {}
 
 var _ eventbus.EventBus = (*chargingEventBus)(nil)
 
@@ -133,7 +134,9 @@ func newTestChargeService(
 	)
 }
 
-func TestChargeService_ChargeOrderPublishesAttemptIDAndOrderTotal(t *testing.T) {
+func TestChargeService_ChargeOrderPublishesAttemptIDAndOrderTotal(
+	t *testing.T,
+) {
 	ctx := context.Background()
 	order := testOrder()
 	order.Total = 5800
@@ -165,7 +168,7 @@ func TestChargeService_ChargeOrderPublishesAttemptIDAndOrderTotal(t *testing.T) 
 	assert.Equal(t, created.ID, attempt.ID)
 	assert.Equal(t, created.ID.String(), published.RequestID)
 	assert.Equal(t, order.Total, created.Amount)
-	assert.Equal(t, order.Total, published.TransAmount)
+	assert.Equal(t, order.Total, published.TransAmountMinor)
 	assert.Equal(t, VeribrokeSTKRoutingKey, bus.published[0].routingKey)
 	assert.Equal(t, repository.GetPendingChargeAttemptsByOrderParams{
 		OrderID:    order.ID,
@@ -288,7 +291,9 @@ func TestChargeService_ChargeOrderRejectsPendingAttempt(t *testing.T) {
 	assert.Empty(t, bus.published)
 }
 
-func TestChargeService_ChargeOrderHandlesConcurrentPendingAttempt(t *testing.T) {
+func TestChargeService_ChargeOrderHandlesConcurrentPendingAttempt(
+	t *testing.T,
+) {
 	order := testOrder()
 	querier := &chargingQuerier{
 		order:            order,
@@ -313,7 +318,9 @@ func TestChargeService_ChargeOrderHandlesConcurrentPendingAttempt(t *testing.T) 
 	assert.Empty(t, bus.published)
 }
 
-func TestChargeService_ChargeOrderDoesNotPublishWhenCreationFails(t *testing.T) {
+func TestChargeService_ChargeOrderDoesNotPublishWhenCreationFails(
+	t *testing.T,
+) {
 	order := testOrder()
 	createErr := errors.New("database unavailable")
 	querier := &chargingQuerier{
@@ -529,7 +536,9 @@ func TestChargeService_HandleChargeResultMarksOrderPaidOnSuccess(t *testing.T) {
 	assert.True(t, conn.released)
 }
 
-func TestChargeService_HandleChargeResultActivatesPlanSubscriptions(t *testing.T) {
+func TestChargeService_HandleChargeResultActivatesPlanSubscriptions(
+	t *testing.T,
+) {
 	attempt := repository.ChargeAttempt{
 		ID:          uuid.New(),
 		OrderID:     "ORD-PLAN-001",
@@ -563,7 +572,9 @@ func TestChargeService_HandleChargeResultActivatesPlanSubscriptions(t *testing.T
 	assert.Equal(t, 1, tx.commits)
 }
 
-func TestChargeService_HandleChargeResultLeavesOrderUnpaidOnFailure(t *testing.T) {
+func TestChargeService_HandleChargeResultLeavesOrderUnpaidOnFailure(
+	t *testing.T,
+) {
 	attempt := repository.ChargeAttempt{
 		ID:      uuid.New(),
 		OrderID: "ORD-001",
@@ -596,10 +607,16 @@ func TestChargeService_HandleChargeResultLeavesOrderUnpaidOnFailure(t *testing.T
 	)
 	assert.Equal(t, attempt.ID, querier.resolveAttemptParams[0].ID)
 	require.NotNil(t, querier.resolveAttemptParams[0].Notes)
-	assert.Equal(t, "insufficient funds", *querier.resolveAttemptParams[0].Notes)
+	assert.Equal(
+		t,
+		"insufficient funds",
+		*querier.resolveAttemptParams[0].Notes,
+	)
 }
 
-func TestChargeService_HandleChargeResultRejectsMalformedAndUnknownAttempts(t *testing.T) {
+func TestChargeService_HandleChargeResultRejectsMalformedAndUnknownAttempts(
+	t *testing.T,
+) {
 	t.Run("malformed request id", func(t *testing.T) {
 		err := newTestChargeService(
 			&chargingQuerier{},
@@ -634,7 +651,9 @@ func TestChargeService_HandleChargeResultRejectsMalformedAndUnknownAttempts(t *t
 	})
 }
 
-func TestChargeService_HandleChargeResultDoesNotOverwriteResolvedAttempt(t *testing.T) {
+func TestChargeService_HandleChargeResultDoesNotOverwriteResolvedAttempt(
+	t *testing.T,
+) {
 	tests := []struct {
 		name          string
 		currentStatus repository.ChargeAttemptStatus
@@ -675,7 +694,9 @@ func TestChargeService_HandleChargeResultDoesNotOverwriteResolvedAttempt(t *test
 	}
 }
 
-func TestChargeService_HandleChargeResultRollsBackWhenMarkingOrderPaidFails(t *testing.T) {
+func TestChargeService_HandleChargeResultRollsBackWhenMarkingOrderPaidFails(
+	t *testing.T,
+) {
 	attempt := repository.ChargeAttempt{
 		ID:          uuid.New(),
 		OrderID:     "ORD-001",
