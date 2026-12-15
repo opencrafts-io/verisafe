@@ -203,6 +203,7 @@ func (a *App) Start(ctx context.Context) error {
 		"https://academia.opencrafts.io",
 		"https://bus.opencrafts.io",
 		"https://konda.opencrafts.io",
+		"https://webacademia.opencrafts.io",
 	}
 
 	middlewares := middleware.CreateStack(
