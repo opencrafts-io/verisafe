@@ -166,12 +166,13 @@ func (s *chargeService) ChargeOrder(
 	}
 
 	event := VeribrokeSTKRequest{
-		RequestID:   attempt.ID.String(),
-		PhoneNumber: attempt.PayerPhoneNumber,
-		TransAmount: attempt.Amount,
-		TransDesc:   fmt.Sprintf("Verisafe order %s", attempt.OrderID),
-		ServiceName: s.cfg.BillingServiceName(),
-		ReplyTo:     s.cfg.VeribrokeReplyRoutingKey(),
+		RequestID:        attempt.ID.String(),
+		PhoneNumber:      attempt.PayerPhoneNumber,
+		TransAmountMinor: attempt.Amount,
+		TransDesc:        fmt.Sprintf("Verisafe order %s", attempt.OrderID),
+		ServiceName:      s.cfg.BillingServiceName(),
+		ReplyTo:          s.cfg.VeribrokeReplyRoutingKey(),
+		Currency:         "KES",
 		Metadata: map[string]string{
 			"order_id": attempt.OrderID,
 		},
