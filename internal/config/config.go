@@ -14,6 +14,7 @@ import (
 
 	"github.com/joho/godotenv"
 	"github.com/kelseyhightower/envconfig"
+
 	"github.com/opencrafts-io/verisafe/internal/secrets"
 )
 
@@ -74,8 +75,9 @@ type Config struct {
 	}
 
 	BillingConfig struct {
-		ServiceName              string `envconfig:"BILLING_SERVICE_NAME"`
-		VeribrokeReplyRoutingKey string `envconfig:"VERIBROKE_REPLY_ROUTING_KEY"`
+		ServiceName                   string `envconfig:"BILLING_SERVICE_NAME"`
+		VeribrokeReplyRoutingKey      string `envconfig:"VERIBROKE_REPLY_ROUTING_KEY"`
+		VeribrokeNotificationExchange string `envconfig:"VERIBROKE_NOTIFICATION_EXCHANGE"`
 	}
 
 	RedisConfig struct {
@@ -125,6 +127,7 @@ const (
 	defaultReconcileRatePerMin      = 60
 	defaultBillingServiceName       = "io.opencrafts.verisafe"
 	defaultVeribrokeReplyRoutingKey = "verisafe.charge-result"
+	defaultVeribrokeReplyExchange   = "veribroke.notifications.exchange"
 )
 
 // LoadConfig loads the env file specified and returns
@@ -177,17 +180,28 @@ func (cfg *Config) Validate() error {
 	}
 
 	if cfg.AuthenticationConfig.ApplePrivateKeyBase64 != "" {
-		if err := validateApplePrivateKey(cfg.AuthenticationConfig.ApplePrivateKey); err != nil {
-			return fmt.Errorf("APPLE_PRIVATE_KEY_BASE64 is set but invalid: %w", err)
+		if err := validateApplePrivateKey(
+			cfg.AuthenticationConfig.ApplePrivateKey,
+		); err != nil {
+			return fmt.Errorf(
+				"APPLE_PRIVATE_KEY_BASE64 is set but invalid: %w",
+				err,
+			)
 		}
 		if cfg.AuthenticationConfig.AppleTeamID == "" {
-			return fmt.Errorf("APPLE_TEAM_ID must not be empty when APPLE_PRIVATE_KEY_BASE64 is set")
+			return fmt.Errorf(
+				"APPLE_TEAM_ID must not be empty when APPLE_PRIVATE_KEY_BASE64 is set",
+			)
 		}
 		if cfg.AuthenticationConfig.AppleKeyID == "" {
-			return fmt.Errorf("APPLE_KEY_ID must not be empty when APPLE_PRIVATE_KEY_BASE64 is set")
+			return fmt.Errorf(
+				"APPLE_KEY_ID must not be empty when APPLE_PRIVATE_KEY_BASE64 is set",
+			)
 		}
 		if cfg.AuthenticationConfig.AppleClientID == "" {
-			return fmt.Errorf("APPLE_CLIENT_ID must not be empty when APPLE_PRIVATE_KEY_BASE64 is set")
+			return fmt.Errorf(
+				"APPLE_CLIENT_ID must not be empty when APPLE_PRIVATE_KEY_BASE64 is set",
+			)
 		}
 	}
 
@@ -200,6 +214,9 @@ func (cfg *Config) Validate() error {
 	}
 	if cfg.BillingConfig.VeribrokeReplyRoutingKey == "" {
 		cfg.BillingConfig.VeribrokeReplyRoutingKey = defaultVeribrokeReplyRoutingKey
+	}
+	if cfg.BillingConfig.VeribrokeNotificationExchange == "" {
+		cfg.BillingConfig.VeribrokeNotificationExchange = defaultVeribrokeReplyExchange
 	}
 
 	return nil
@@ -331,7 +348,9 @@ func (cfg *Config) validateProviderTokens() error {
 
 // RefreshSkew returns the staleness window as a duration.
 func (cfg *Config) RefreshSkew() time.Duration {
-	return time.Duration(cfg.ProviderTokensConfig.RefreshSkewSeconds) * time.Second
+	return time.Duration(
+		cfg.ProviderTokensConfig.RefreshSkewSeconds,
+	) * time.Second
 }
 
 // ProviderTokenCacheTTL caps how long a brokered access token stays cached.
@@ -341,7 +360,9 @@ func (cfg *Config) ProviderTokenCacheTTL() time.Duration {
 
 // ScopeUpgradeStateTTL bounds an in-flight incremental-authorization request.
 func (cfg *Config) ScopeUpgradeStateTTL() time.Duration {
-	return time.Duration(cfg.ProviderTokensConfig.ScopeUpgradeTTLSeconds) * time.Second
+	return time.Duration(
+		cfg.ProviderTokensConfig.ScopeUpgradeTTLSeconds,
+	) * time.Second
 }
 
 // validateApplePrivateKey confirms the decoded key is a well-formed PEM/PKCS8

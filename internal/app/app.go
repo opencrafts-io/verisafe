@@ -27,16 +27,17 @@ import (
 )
 
 type App struct {
-	config               *config.Config
-	logger               *slog.Logger
-	pool                 *pgxpool.Pool
-	userEventBus         *eventbus.UserEventBus
-	notificationEventBus *eventbus.NotificationEventBus
-	institutionEventBus  *eventbus.InstitutionEventBus
-	veribrokeEventBus    eventbus.EventBus
-	geoIPLocator         *geo.GeoIPLocater
-	cacher               core.Cacher
-	chargeService        billingsvc.ChargeService
+	config                        *config.Config
+	logger                        *slog.Logger
+	pool                          *pgxpool.Pool
+	userEventBus                  *eventbus.UserEventBus
+	notificationEventBus          *eventbus.NotificationEventBus
+	institutionEventBus           *eventbus.InstitutionEventBus
+	veribrokeEventBus             eventbus.EventBus
+	veribrokeNotificationEventBus eventbus.EventBus
+	geoIPLocator                  *geo.GeoIPLocater
+	cacher                        core.Cacher
+	chargeService                 billingsvc.ChargeService
 
 	// Third-party OAuth plumbing: the provider registry, the AES-GCM sealer
 	// that protects stored provider tokens, and the token endpoint client.
@@ -143,6 +144,18 @@ func New(logger *slog.Logger, config *config.Config) (*App, error) {
 			err,
 		)
 	}
+	veribrokeNotificationEventBus, err := eventbus.NewRabbitMQEventBus(
+		rabbitMQConnString,
+		config.BillingConfig.VeribrokeNotificationExchange,
+		eventbus.TopicExchangeType,
+		logger,
+	)
+	if err != nil {
+		return nil, fmt.Errorf(
+			"failed to initialize veribroke replies event bus: %w",
+			err,
+		)
+	}
 
 	db := &core.PgxPoolAdapter{Pool: connPool}
 	chargeService := billingsvc.NewChargeService(
@@ -173,20 +186,24 @@ func New(logger *slog.Logger, config *config.Config) (*App, error) {
 	}
 
 	return &App{
-		config:               config,
-		logger:               logger,
-		pool:                 connPool,
-		userEventBus:         userEventBus,
-		notificationEventBus: notificationEventBus,
-		institutionEventBus:  institutionEventBus,
-		veribrokeEventBus:    veribrokeEventBus,
-		geoIPLocator:         gil,
-		cacher:               cache,
-		chargeService:        chargeService,
-		oauthRegistry:        providers.NewRegistry(config),
-		tokenSealer:          tokenSealer,
-		tokenExchanger:       providers.NewOAuth2Exchanger(config, nil),
-		rabbitMQConn:         rabbitMQConn,
+		config:                        config,
+		logger:                        logger,
+		pool:                          connPool,
+		userEventBus:                  userEventBus,
+		notificationEventBus:          notificationEventBus,
+		institutionEventBus:           institutionEventBus,
+		veribrokeEventBus:             veribrokeEventBus,
+		veribrokeNotificationEventBus: veribrokeNotificationEventBus,
+		geoIPLocator:                  gil,
+		cacher:                        cache,
+		chargeService:                 chargeService,
+		oauthRegistry:                 providers.NewRegistry(config),
+		tokenSealer:                   tokenSealer,
+		tokenExchanger: providers.NewOAuth2Exchanger(
+			config,
+			nil,
+		),
+		rabbitMQConn: rabbitMQConn,
 	}, nil
 }
 
@@ -266,17 +283,21 @@ func (a *App) Start(ctx context.Context) error {
 
 func (a *App) subscribeChargeResults() error {
 	routingKey := a.config.VeribrokeReplyRoutingKey()
-	if err := a.veribrokeEventBus.Subscribe(routingKey, func(event []byte) {
-		if err := a.chargeService.HandleChargeResult(
-			context.Background(),
-			event,
-		); err != nil {
-			a.logger.Warn(
-				"failed to handle veribroke charge result",
-				slog.Any("error", err),
-			)
-		}
-	}); err != nil {
+	if err := a.veribrokeNotificationEventBus.Subscribe(
+		routingKey,
+		func(event []byte) {
+			a.logger.Info("Received a payment event!")
+			if err := a.chargeService.HandleChargeResult(
+				context.Background(),
+				event,
+			); err != nil {
+				a.logger.Warn(
+					"failed to handle veribroke charge result",
+					slog.Any("error", err),
+				)
+			}
+		},
+	); err != nil {
 		return fmt.Errorf("subscribe to veribroke charge results: %w", err)
 	}
 

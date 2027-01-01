@@ -134,7 +134,8 @@ func (eb *RabbitMQEventBus) reconnectLoop() {
 				// channel closed without error — shutting down cleanly
 				return
 			}
-			eb.logger.Warn("eventbus connection lost, reconnecting",
+			eb.logger.Warn(
+				"eventbus connection lost, reconnecting",
 				slog.Any("error", amqpErr),
 				slog.Duration("delay", reconnectDelay),
 			)
@@ -149,7 +150,8 @@ func (eb *RabbitMQEventBus) reconnectLoop() {
 
 		for {
 			if err := eb.connect(); err != nil {
-				eb.logger.Error("eventbus reconnect failed, retrying",
+				eb.logger.Error(
+					"eventbus reconnect failed, retrying",
 					slog.Any("error", err),
 					slog.Duration("delay", reconnectDelay),
 				)
@@ -254,7 +256,7 @@ func (eb *RabbitMQEventBus) startConsumer(
 		return fmt.Errorf("open consumer channel: %w", err)
 	}
 
-	queueName := fmt.Sprintf("io.opencrafts.gossip-monger.%s", routingKey)
+	queueName := fmt.Sprintf("io.opencrafts.verisafe.%s", routingKey)
 
 	q, err := ch.QueueDeclare(
 		queueName,
@@ -269,7 +271,13 @@ func (eb *RabbitMQEventBus) startConsumer(
 		return fmt.Errorf("declare queue %q: %w", queueName, err)
 	}
 
-	if err = ch.QueueBind(q.Name, routingKey, eb.exchange, false, nil); err != nil {
+	if err = ch.QueueBind(
+		q.Name,
+		routingKey,
+		eb.exchange,
+		false,
+		nil,
+	); err != nil {
 		ch.Close()
 		return fmt.Errorf("bind queue %q: %w", q.Name, err)
 	}
@@ -299,7 +307,8 @@ func (eb *RabbitMQEventBus) startConsumer(
 				}
 				handler(d.Body)
 				if err := d.Ack(false); err != nil {
-					eb.logger.Error("eventbus ack failed",
+					eb.logger.Error(
+						"eventbus ack failed",
 						slog.String("routing_key", routingKey),
 						slog.Any("error", err),
 					)
@@ -307,7 +316,8 @@ func (eb *RabbitMQEventBus) startConsumer(
 
 			case amqpErr, ok := <-chClose:
 				if ok {
-					eb.logger.Warn("eventbus consumer channel closed",
+					eb.logger.Warn(
+						"eventbus consumer channel closed",
 						slog.String("routing_key", routingKey),
 						slog.Any("error", amqpErr),
 					)
