@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,6 +10,9 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/opencrafts-io/verisafe/internal/config"
 	"github.com/opencrafts-io/verisafe/internal/eventbus"
@@ -25,8 +29,6 @@ import (
 	"github.com/opencrafts-io/verisafe/internal/handlers/social"
 	"github.com/opencrafts-io/verisafe/internal/handlers/streak"
 	billingSvc "github.com/opencrafts-io/verisafe/internal/service/billing"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // The one thing a large handler refactor can break with nothing else failing
@@ -105,10 +107,12 @@ var _ eventbus.EventBus = (*chargeResultEventBusStub)(nil)
 func TestAppSubscribesToVeribrokeChargeResults(t *testing.T) {
 	service := &chargeResultServiceStub{}
 	bus := &chargeResultEventBusStub{}
+	logger := slog.New(slog.DiscardHandler)
 	a := &App{
-		config:            &config.Config{},
-		chargeService:     service,
-		veribrokeEventBus: bus,
+		config:                        &config.Config{},
+		chargeService:                 service,
+		veribrokeNotificationEventBus: bus,
+		logger:                        logger,
 	}
 
 	require.NoError(t, a.subscribeChargeResults())
@@ -116,7 +120,11 @@ func TestAppSubscribesToVeribrokeChargeResults(t *testing.T) {
 	require.NotNil(t, bus.handler)
 
 	bus.handler([]byte(`{"request_id":"abc","status":"success"}`))
-	assert.Equal(t, [][]byte{[]byte(`{"request_id":"abc","status":"success"}`)}, service.received)
+	assert.Equal(
+		t,
+		[][]byte{[]byte(`{"request_id":"abc","status":"success"}`)},
+		service.received,
+	)
 }
 
 // recordingRouter captures the patterns passed to it. This is the reason
@@ -160,7 +168,11 @@ func TestRouteTableMatchesGolden(t *testing.T) {
 	}
 
 	want, err := os.ReadFile(golden)
-	require.NoError(t, err, "run with UPDATE_GOLDEN=1 to create the golden file")
+	require.NoError(
+		t,
+		err,
+		"run with UPDATE_GOLDEN=1 to create the golden file",
+	)
 
 	require.Equal(
 		t,
